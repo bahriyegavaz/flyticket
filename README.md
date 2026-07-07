@@ -12,6 +12,8 @@ A full-stack flight booking web application for Turkish domestic flights. Users 
 ## Features
 
 ### User Side
+- User login/register with JWT-based auth
+- Logged-in user profile autofills booking form fields
 - Search flights by origin, destination, and date
 - View available flights with price and seat info
 - Book a ticket by entering passenger information
@@ -56,6 +58,21 @@ flyticket/
 ├── flyticket_dump.sql
 └── README.md
 
+## Data Model
+
+- `users`: stores authenticated passengers (`first_name`, `last_name`, `email`, `phone`, `password`).
+- `tickets`: stores booking snapshots and has an optional `user_id` foreign key.
+- Relation: one `user` can have many `tickets` (`users.id -> tickets.user_id`).
+- Ticket passenger data is still stored as a snapshot so booking history stays readable even if the user profile changes later.
+
+## Authentication Flow
+
+1. User registers or logs in with email and password.
+2. Backend returns a JWT token and the user profile.
+3. Frontend stores the token and user in localStorage.
+4. When the user opens the flight detail page, the booking form autofills from the saved user state or `/auth/me`.
+5. Booking requests send the JWT token so the backend can attach `user_id` to the created ticket.
+
 ## How to Run
 
 ### Prerequisites
@@ -79,6 +96,30 @@ psql -U flyuser flyticket < flyticket_dump.sql
 ```
 
 ### 2. Backend Setup
+
+Create `backend/.env` from the example below if you don't already have one:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
+If you use a different PostgreSQL database name or credentials, update those values in `backend/.env`.
+
+Set `JWT_SECRET` in `backend/.env` if you want to override the default development secret.
+
+For e-ticket email sending, use Gmail SMTP in `backend/.env` and fill the matching variables from `backend/.env.example`.
+
+Use these values:
+
+```bash
+EMAIL_PROVIDER=smtp
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your@gmail.com
+SMTP_PASS=your_gmail_app_password
+SMTP_FROM="FlyTicket <your@gmail.com>"
+```
 
 ```bash
 cd backend

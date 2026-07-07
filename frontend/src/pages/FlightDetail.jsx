@@ -1,21 +1,33 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
 
 const API = 'http://localhost:5001';
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 function FlightDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user, token } = useAuth();
   const [flight, setFlight] = useState(null);
   const [bookedSeats, setBookedSeats] = useState([]);
   const [form, setForm] = useState({
     passenger_name: '',
     passenger_surname: '',
     passenger_email: '',
+    passenger_phone: '',
     seat_number: ''
   });
+  const [payment, setPayment] = useState({
+    card_holder: '',
+    card_number: '',
+    expiry_date: '',
+    cvc: ''
+  });
   const [loading, setLoading] = useState(false);
+  const [loadingMessage, setLoadingMessage] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -28,6 +40,7 @@ function FlightDetail() {
           passenger_name: '',
           passenger_surname: '',
           passenger_email: '',
+          passenger_phone: '',
           seat_number: ''
         });
         setError('');
@@ -38,29 +51,88 @@ function FlightDetail() {
     fetchFlight();
   }, [id]);
 
+  useEffect(() => {
+    if (!user) return;
+
+    setForm(prev => ({
+      ...prev,
+      passenger_name: user.first_name || prev.passenger_name,
+      passenger_surname: user.last_name || prev.passenger_surname,
+      passenger_email: user.email || prev.passenger_email,
+      passenger_phone: user.phone || prev.passenger_phone,
+    }));
+  }, [user]);
+
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
+  };
+
+  const handlePaymentChange = (e) => {
+    setPayment({ ...payment, [e.target.name]: e.target.value });
+  };
+
+  const simulatePayment = async () => {
+    const cardNumber = payment.card_number.replace(/\s+/g, '');
+    if (!payment.card_holder.trim()) {
+      throw new Error('Please enter the card holder name!');
+    }
+    if (!/^\d{16}$/.test(cardNumber)) {
+      throw new Error('Card number must be 16 digits!');
+    }
+    if (!/^\d{2}\/\d{2}$/.test(payment.expiry_date)) {
+      throw new Error('Expiry date must be in MM/YY format!');
+    }
+    if (!/^\d{3}$/.test(payment.cvc)) {
+      throw new Error('CVC must be 3 digits!');
+    }
+
+    setLoadingMessage('Processing payment...');
+    await sleep(1800);
+    return {
+      status: 'approved',
+      reference: `PAY-${Date.now()}`,
+    };
   };
 
   const handleSubmit = async () => {
     if (!form.passenger_name || !form.passenger_surname || !form.passenger_email) {
       return setError('Please fill in all required fields!');
     }
+    if (!form.passenger_phone) {
+      return setError('Please enter your phone number!');
+    }
     if (!form.seat_number) {
       return setError('Please select a seat!');
     }
     setLoading(true);
+    setError('');
     try {
+      const paymentResult = await simulatePayment();
+      setLoadingMessage('Finalizing booking...');
+
       const res = await axios.post(`${API}/tickets`, {
         ...form,
         flight_id: id
-      });
+      }, token ? {
+        headers: { Authorization: `Bearer ${token}` }
+      } : undefined);
       setBookedSeats([...bookedSeats, form.seat_number]);
-      navigate('/confirmation', { state: { ticket: res.data, flight } });
+      navigate('/confirmation', {
+        state: {
+          ticket: res.data,
+          flight,
+          payment: {
+            ...paymentResult,
+            amount: flight.price,
+            provider: 'demo-simulation'
+          }
+        }
+      });
     } catch (err) {
       setError(err.response?.data?.error || 'An error occurred.');
     }
     setLoading(false);
+    setLoadingMessage('');
   };
 
   if (!flight) return (
@@ -319,6 +391,81 @@ function FlightDetail() {
                 />
               </div>
 
+              <div className="form-group">
+                <label>Phone *</label>
+                <input 
+                  name="passenger_phone" 
+                  value={form.passenger_phone} 
+                  onChange={handleChange} 
+                  placeholder="+90 5xx xxx xx xx" 
+                  type="tel" 
+                />
+              </div>
+
+              {!user && (
+                <div className="alert alert-info" style={{ marginBottom: 'var(--spacing-lg)' }}>
+                  💡 Login to autofill your passenger details automatically, or continue filling the form manually.
+                  <div style={{ display: 'flex', gap: 'var(--spacing-sm)', marginTop: 'var(--spacing-sm)', flexWrap: 'wrap' }}>
+                    <Link to="/login" className="btn btn-secondary" style={{ textDecoration: 'none' }}>Login</Link>
+                    <Link to="/register" className="btn btn-primary" style={{ textDecoration: 'none' }}>Register</Link>
+                  </div>
+                </div>
+              )}
+
+              {user && (
+                <div className="alert alert-success" style={{ marginBottom: 'var(--spacing-lg)' }}>
+                  ✅ Autofill active for <strong>{user.first_name} {user.last_name}</strong>
+                </div>
+              )}
+
+              <div style={{ padding: 'var(--spacing-lg)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)', background: 'var(--bg-tertiary)' }}>
+                <h3 style={{ marginBottom: 'var(--spacing-sm)', fontSize: 'var(--font-size-lg)', fontWeight: '700' }}>Payment Simulation</h3>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--spacing-md)' }}>This is a test payment step. No real charge will be made.</p>
+
+                <div className="form-group">
+                  <label>Card Holder *</label>
+                  <input
+                    name="card_holder"
+                    value={payment.card_holder}
+                    onChange={handlePaymentChange}
+                    placeholder="JOHN DOE"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label>Card Number *</label>
+                  <input
+                    name="card_number"
+                    value={payment.card_number}
+                    onChange={handlePaymentChange}
+                    placeholder="4242 4242 4242 4242"
+                    inputMode="numeric"
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-md)' }}>
+                  <div className="form-group">
+                    <label>Expiry *</label>
+                    <input
+                      name="expiry_date"
+                      value={payment.expiry_date}
+                      onChange={handlePaymentChange}
+                      placeholder="MM/YY"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>CVC *</label>
+                    <input
+                      name="cvc"
+                      value={payment.cvc}
+                      onChange={handlePaymentChange}
+                      placeholder="123"
+                      inputMode="numeric"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {error && <div className="alert alert-error" style={{ marginBottom: 'var(--spacing-lg)' }}>⚠️ {error}</div>}
               
               <button 
@@ -327,7 +474,7 @@ function FlightDetail() {
                 disabled={loading}
                 style={{ padding: 'var(--spacing-lg)', fontSize: 'var(--font-size-md)', fontWeight: '700' }}
               >
-                {loading ? '⏳ Booking...' : '✓ Complete Booking'}
+                {loading ? loadingMessage || '⏳ Booking...' : '💳 Pay & Complete Booking'}
               </button>
             </div>
 

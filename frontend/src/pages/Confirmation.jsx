@@ -13,7 +13,8 @@ function Confirmation() {
     </div>
   );
 
-  const { ticket, flight } = state;
+  const { ticket, flight, payment } = state;
+  const emailSent = ticket?.emailSent;
   const formatTime = (datetime) => new Date(datetime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
   const formatDate = (datetime) => new Date(datetime).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -62,11 +63,13 @@ function Confirmation() {
     doc.setTextColor(100, 116, 139);
     doc.text('Passenger Name', 20, 92);
     doc.text('Email', 20, 102);
+    doc.text('Phone', 20, 112);
 
     doc.setTextColor(30, 41, 59);
     doc.setFont('helvetica', 'bold');
     doc.text(turkishToEnglish(`${ticket.passenger_name} ${ticket.passenger_surname}`), 90, 92);
     doc.text(turkishToEnglish(`${ticket.passenger_email}`), 90, 102);
+    doc.text(turkishToEnglish(`${ticket.passenger_phone || 'Not provided'}`), 90, 112);
 
     doc.setTextColor(30, 41, 59);
     doc.setFontSize(11);
@@ -161,6 +164,10 @@ function Confirmation() {
                       <span style={{ color: 'var(--text-tertiary)', fontWeight: '600' }}>Email</span>
                       <span style={{ color: 'var(--text-primary)' }}>{ticket.passenger_email}</span>
                     </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: 'var(--spacing-lg)' }}>
+                      <span style={{ color: 'var(--text-tertiary)', fontWeight: '600' }}>Phone</span>
+                      <span style={{ color: 'var(--text-primary)' }}>{ticket.passenger_phone || '—'}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -213,10 +220,33 @@ function Confirmation() {
             </button>
           </div>
 
+          {payment && (
+            <div className="card" style={{ marginTop: 'var(--spacing-2xl)', border: '1px solid #a7f3d0', background: 'linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)' }}>
+              <h3 style={{ marginBottom: 'var(--spacing-sm)', fontSize: 'var(--font-size-lg)', color: 'var(--success)' }}>Payment Approved</h3>
+              <div style={{ display: 'grid', gap: 'var(--spacing-sm)', color: 'var(--text-primary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Status:</span>
+                  <strong>{payment.status}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Reference:</span>
+                  <strong>{payment.reference}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Amount:</span>
+                  <strong>₺{payment.amount}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Additional Info */}
           <div className="card" style={{ marginTop: 'var(--spacing-2xl)', background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)', border: '1px solid #a5d6ff' }}>
             <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--primary)', lineHeight: '1.8' }}>
-              <strong>📧 Confirmation email:</strong> A confirmation email with your e-ticket has been sent to <strong>{ticket.passenger_email}</strong>. Please check your inbox and spam folder.
+              <strong>📧 Confirmation email:</strong> {emailSent
+                ? <>A confirmation email with your e-ticket has been sent to <strong>{ticket.passenger_email}</strong>. Please check your inbox and spam folder.</>
+                : <>We could not send the email automatically right now. Your booking is confirmed, and you can still download the PDF ticket below.</>
+              }
             </p>
           </div>
         </div>
